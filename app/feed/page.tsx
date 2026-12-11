@@ -1,200 +1,78 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { EVENTS } from '@/lib/events'
 import BottomNav from '../components/BottomNav'
+import TicketButton from '../components/TicketButton'
+import { LagosEvent, useLagosEvents, formatDateRange } from '@/lib/lagosEvents'
 
-const TABS = ['Explore', 'Following', 'For You']
+const VIEWS = ['Upcoming', 'Past']
+const CATS = ['All', 'Concert', 'Rave / Nightlife', 'Food / Games / Arts']
 
-type Event = {
-  id: string
-  slug: string
-  name: string
-  venue: string
-  address: string
-  date: string
-  time: string
-  price: number | null
-  type: string
-  image: string
-  images?: string[]
-  video?: string
+const GRADIENTS = [
+  'from-yellow-700 via-neutral-900 to-black',
+  'from-purple-800 via-neutral-900 to-black',
+  'from-rose-800 via-neutral-900 to-black',
+  'from-emerald-800 via-neutral-900 to-black',
+  'from-blue-800 via-neutral-900 to-black',
+]
+const gradientFor = (id: string) =>
+  GRADIENTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % GRADIENTS.length]
+
+function priceText(e: LagosEvent) {
+  if (e.isFree && !e.price) return e.priceLabel || 'Free'
+  return e.priceLabel || (e.price ? `From ₦${e.price.toLocaleString()}` : 'Price on request')
 }
 
-function EventSlide({ event }: { event: Event }) {
+function EventSlide({ event }: { event: LagosEvent }) {
   const router = useRouter()
-  const [mediaIndex, setMediaIndex] = useState(0)
-  const [interested, setInterested] = useState(false)
-
-  const allMedia = [
-    ...(event.video ? ['video'] : []),
-    ...(event.images ? event.images : [event.image]),
-  ]
-
-  const currentMedia = allMedia[mediaIndex]
-  const isVideo = currentMedia === 'video'
-
-  const handleNext = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    setMediaIndex(prev => (prev + 1) % allMedia.length)
-  }
-
-  const handlePrev = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    setMediaIndex(prev => (prev - 1 + allMedia.length) % allMedia.length)
-  }
-
   return (
     <div className="relative w-full h-screen flex-shrink-0 snap-start overflow-hidden bg-black">
-
-      {/* Media */}
-      {isVideo ? (
-        <video
-          src={event.video}
-          className="absolute inset-0 w-full h-full object-cover"
-          autoPlay
-          muted
-          loop
-          playsInline
-        />
-      ) : (
-        <img
-          src={currentMedia}
-          alt={event.name}
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-      )}
-
-      {/* Gradients */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-transparent h-32" />
-
-      {/* Media arrows */}
-      {allMedia.length > 1 && (
-        <>
-          <button onClick={handlePrev} className="absolute left-3 top-1/2 -translate-y-1/2 bg-black/40 text-white w-8 h-8 rounded-full flex items-center justify-center z-10">‹</button>
-          <button onClick={handleNext} className="absolute right-14 top-1/2 -translate-y-1/2 bg-black/40 text-white w-8 h-8 rounded-full flex items-center justify-center z-10">›</button>
-        </>
-      )}
-
-      {/* Media dots */}
-      {allMedia.length > 1 && (
-        <div className="absolute top-20 left-0 right-0 flex justify-center gap-1 z-10">
-          {allMedia.map((_, i) => (
-            <div key={i} className={`h-1 rounded-full transition-all ${i === mediaIndex ? 'w-6 bg-white' : 'w-2 bg-white/40'}`} />
-          ))}
-        </div>
-      )}
-
-      {/* Right actions */}
-      <div className="absolute right-3 bottom-36 flex flex-col items-center gap-5 z-10">
-        <button onClick={() => setInterested(!interested)} className="flex flex-col items-center gap-1">
-          <div className={`text-3xl transition ${interested ? 'scale-125' : ''}`}>
-            {interested ? '❤️' : '🤍'}
-          </div>
-          <span className="text-xs text-white">{interested ? 'Interested' : 'Interest'}</span>
-        </button>
-        <button onClick={() => router.push(`/events/${event.slug}/attendees`)} className="flex flex-col items-center gap-1">
-          <div className="text-3xl">👥</div>
-          <span className="text-xs text-white">Who's going</span>
-        </button>
-        <button onClick={() => router.push('/checkout')} className="flex flex-col items-center gap-1">
-          <div className="text-3xl">🎟️</div>
-          <span className="text-xs text-white">Book</span>
-        </button>
-        <button className="flex flex-col items-center gap-1">
-          <div className="text-3xl">↗️</div>
-          <span className="text-xs text-white">Share</span>
-        </button>
+      <div className={`absolute inset-0 bg-gradient-to-br ${gradientFor(event.id)} ${event.ended ? 'opacity-50' : ''}`} />
+      <div className="absolute inset-0 flex items-center justify-center px-8 pb-32">
+        <h2 className="text-4xl font-black text-white/90 text-center leading-tight">{event.name}</h2>
       </div>
+      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
 
-      {/* Bottom info */}
-      <div className="absolute bottom-0 left-0 right-0 px-4 pb-28 z-10" onClick={() => router.push(`/events/${event.slug}`)}>
+      <div
+        className="absolute bottom-0 left-0 right-0 px-4 pb-28 z-10"
+        onClick={() => router.push(`/events/${event.slug}`)}
+      >
         <span className="text-xs bg-white text-black px-2 py-1 rounded mb-2 inline-block">{event.type}</span>
-        <h2 className="text-2xl font-bold text-white mb-1">{event.name}</h2>
-        <p className="text-sm text-gray-300">📍 {event.venue}</p>
-        <p className="text-sm text-gray-300 mb-1">📅 {new Date(event.date).toLocaleDateString()} at {event.time}</p>
-        {event.price ? (
-          <p className="text-sm font-semibold text-white">From ₦{event.price.toLocaleString()}</p>
-        ) : (
-          <p className="text-sm text-gray-300">Price on request</p>
-        )}
-        <p className="text-xs text-gray-400 mt-2 animate-bounce">Swipe up for next ↑</p>
+        <h3 className="text-xl font-bold text-white mb-1">{event.name}</h3>
+        <p className="text-sm text-gray-300">📍 {event.venue}, {event.address}</p>
+        <p className="text-sm text-gray-300 mb-1">📅 {formatDateRange(event.date, event.endDate)}{event.time && ` · ${event.time}`}</p>
+        <p className="text-sm font-semibold text-white mb-3">{priceText(event)}</p>
+        <TicketButton event={event} />
       </div>
     </div>
   )
 }
 
-function EventCard({ event }: { event: Event }) {
-  const router = useRouter()
-  const [mediaIndex, setMediaIndex] = useState(0)
-
-  const allMedia = [
-    ...(event.video ? ['video'] : []),
-    ...(event.images ? event.images : [event.image]),
-  ]
-
-  const currentMedia = allMedia[mediaIndex]
-  const isVideo = currentMedia === 'video'
-
-  const handleNext = (e: React.MouseEvent) => {
-    e.preventDefault()
-    setMediaIndex(prev => (prev + 1) % allMedia.length)
-  }
-
-  const handlePrev = (e: React.MouseEvent) => {
-    e.preventDefault()
-    setMediaIndex(prev => (prev - 1 + allMedia.length) % allMedia.length)
-  }
-
+function EventCard({ event }: { event: LagosEvent }) {
   return (
     <Link href={`/events/${event.slug}`} className="block bg-gray-900 rounded-2xl overflow-hidden hover:opacity-90 transition">
-      <div className="relative w-full h-80">
-        {isVideo ? (
-          <video
-            src={event.video}
-            className="w-full h-full object-cover"
-            autoPlay muted loop playsInline
-          />
-        ) : (
-          <img src={currentMedia} alt={event.name} className="w-full h-full object-cover" />
-        )}
-
-        {allMedia.length > 1 && (
-          <>
-            <button onClick={handlePrev} className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 text-white w-8 h-8 rounded-full flex items-center justify-center">‹</button>
-            <button onClick={handleNext} className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 text-white w-8 h-8 rounded-full flex items-center justify-center">›</button>
-          </>
-        )}
-
-        {allMedia.length > 1 && (
-          <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1">
-            {allMedia.map((_, i) => (
-              <div key={i} className={`w-1.5 h-1.5 rounded-full ${i === mediaIndex ? 'bg-white' : 'bg-white/40'}`} />
-            ))}
-          </div>
-        )}
-
-        {isVideo && (
-          <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded-full">▶ Video</div>
-        )}
+      <div className={`h-40 bg-gradient-to-br ${gradientFor(event.id)} flex items-center justify-center px-6 ${event.ended ? 'opacity-50' : ''}`}>
+        <h3 className="text-2xl font-black text-white/90 text-center">{event.name}</h3>
       </div>
-
       <div className="p-4">
         <span className="text-xs bg-white text-black px-2 py-1 rounded">{event.type}</span>
         <h3 className="font-bold text-lg mt-2">{event.name}</h3>
-        <p className="text-sm text-gray-400 mt-1">📍 {event.venue}</p>
-        <p className="text-sm text-gray-400">📅 {new Date(event.date).toLocaleDateString()} at {event.time}</p>
-        {event.price && <p className="text-sm font-semibold mt-2">₦{event.price.toLocaleString()}</p>}
+        <p className="text-sm text-gray-400 mt-1">📍 {event.venue}, {event.address}</p>
+        <p className="text-sm text-gray-400">📅 {formatDateRange(event.date, event.endDate)}{event.time && ` · ${event.time}`}</p>
+        <p className="text-sm font-semibold mt-2 mb-3">{priceText(event)}</p>
+        <TicketButton event={event} />
       </div>
     </Link>
   )
 }
 
 export default function FeedPage() {
-  const [tab, setTab] = useState(0)
+  const [view, setView] = useState(0)
+  const [cat, setCat] = useState('All')
+  const [q, setQ] = useState('')
   const [isMobile, setIsMobile] = useState(false)
+  const { events, loading } = useLagosEvents()
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768)
@@ -203,6 +81,58 @@ export default function FeedPage() {
     return () => window.removeEventListener('resize', check)
   }, [])
 
+  const shown = useMemo(
+    () =>
+      events
+        .filter(e => (view === 0 ? !e.ended : e.ended))
+        .filter(e => cat === 'All' || e.type === cat)
+        .filter(e => {
+          const t = q.trim().toLowerCase()
+          if (!t) return true
+          return [e.name, e.venue, e.address, e.type].some(v => v.toLowerCase().includes(t))
+        }),
+    [events, view, cat, q]
+  )
+
+  const empty = (
+    <div className="h-full flex items-center justify-center text-gray-400 text-sm px-8 text-center">
+      {loading ? 'Loading events…' : view === 0 ? 'No events match your search.' : 'No past events yet.'}
+    </div>
+  )
+
+  const tabs = (cls: string, btn: (active: boolean) => string) => (
+    <div className={cls}>
+      {VIEWS.map((t, i) => (
+        <button key={t} onClick={() => setView(i)} className={btn(view === i)}>{t}</button>
+      ))}
+    </div>
+  )
+
+  const search = (
+    <div className="px-4 pt-2">
+      <input
+        value={q}
+        onChange={e => setQ(e.target.value)}
+        placeholder="Search events, venues, areas…"
+        className="w-full bg-gray-900/90 text-white placeholder-gray-500 text-sm rounded-full px-4 py-2 outline-none border border-gray-700 focus:border-white"
+      />
+    </div>
+  )
+
+  const chips = (
+    <div className="flex gap-2 overflow-x-auto px-4 py-2" style={{ scrollbarWidth: 'none' }}>
+      {CATS.map(c => (
+        <button
+          key={c}
+          onClick={() => setCat(c)}
+          className={`whitespace-nowrap text-xs px-3 py-1.5 rounded-full border ${cat === c ? 'bg-white text-black border-white' : 'border-gray-600 text-gray-300'}`}
+        >
+          {c}
+        </button>
+      ))}
+    </div>
+  )
+
   if (isMobile) {
     return (
       <div className="h-screen overflow-hidden flex flex-col">
@@ -210,25 +140,13 @@ export default function FeedPage() {
           <img src="/flo-logo.webp" alt="flo" className="h-7 object-contain" />
           <Link href="/profile" className="text-2xl">👤</Link>
         </header>
-
-        <div className="absolute top-14 left-0 right-0 z-50 flex justify-center gap-6">
-          {TABS.map((t, i) => (
-            <button
-              key={t}
-              onClick={() => setTab(i)}
-              className={`text-sm font-semibold pb-1 transition ${tab === i ? 'text-white border-b-2 border-white' : 'text-white/50'}`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        {tabs('absolute top-14 left-0 right-0 z-50 flex justify-center gap-6', a =>
+          `text-sm font-semibold pb-1 transition ${a ? 'text-white border-b-2 border-white' : 'text-white/50'}`)}
+        <div className="absolute top-24 left-0 right-0 z-50">{search}{chips}</div>
 
         <div className="flex-1 overflow-y-scroll snap-y snap-mandatory" style={{ scrollbarWidth: 'none' }}>
-          {EVENTS.map(event => (
-            <EventSlide key={event.id} event={event as Event} />
-          ))}
+          {shown.length ? shown.map(e => <EventSlide key={e.id} event={e} />) : empty}
         </div>
-
         <BottomNav />
       </div>
     )
@@ -241,25 +159,14 @@ export default function FeedPage() {
           <img src="/flo-logo.webp" alt="flo" className="h-7 object-contain" />
           <Link href="/profile" className="text-2xl">👤</Link>
         </div>
-        <div className="flex border-t border-gray-800">
-          {TABS.map((t, i) => (
-            <button
-              key={t}
-              onClick={() => setTab(i)}
-              className={`flex-1 py-3 text-sm font-semibold transition ${tab === i ? 'border-b-2 border-white' : 'text-gray-400'}`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        {tabs('flex border-t border-gray-800', a =>
+          `flex-1 py-3 text-sm font-semibold transition ${a ? 'border-b-2 border-white' : 'text-gray-400'}`)}
+        {search}
+        {chips}
       </header>
-
       <main className="space-y-6 px-6 py-6 max-w-2xl mx-auto">
-        {EVENTS.map(event => (
-          <EventCard key={event.id} event={event as Event} />
-        ))}
+        {shown.length ? shown.map(e => <EventCard key={e.id} event={e} />) : <div className="py-20">{empty}</div>}
       </main>
-
       <BottomNav />
     </div>
   )
